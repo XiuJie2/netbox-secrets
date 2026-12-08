@@ -17,8 +17,8 @@ from django.utils.translation import gettext_lazy as _
 
 from netbox.models import NestedLtreeGroupModel, PrimaryModel
 from netbox.models.features import ContactsMixin
-from utilities.querysets import RestrictedQuerySet
 from ..hashers import check_secret_hash, make_secret_hash
+from ..querysets import SecretQuerySet
 
 __all__ = [
     'SecretRole',
@@ -162,7 +162,7 @@ class Secret(PrimaryModel, ContactsMixin):
     # Transient attribute for decrypted plaintext (not persisted to database)
     plaintext: Optional[str] = None
 
-    objects = RestrictedQuerySet.as_manager()
+    objects = SecretQuerySet.as_manager()
     clone_fields = ('role', 'assigned_object_id', 'assigned_object_type', 'tags')
 
     class Meta:

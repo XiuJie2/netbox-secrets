@@ -168,6 +168,20 @@ class SecretRoleViewSet(NetBoxModelViewSet):
     serializer_class = serializers.SecretRoleSerializer
     filterset_class = filtersets.SecretRoleFilterSet
 
+    def perform_create(self, serializer):
+        # Only superusers may set a new role's viewer groups; an empty list is a
+        # no-op (that's the default anyway) so it doesn't need superuser rights.
+        if serializer.validated_data.get('groups') and not self.request.user.is_superuser:
+            raise PermissionDenied("Only superusers may set a secret role's viewer groups.")
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        # Unlike create, explicitly clearing an existing role's groups to [] is
+        # itself a privileged change, so presence in validated_data is what matters.
+        if 'groups' in serializer.validated_data and not self.request.user.is_superuser:
+            raise PermissionDenied("Only superusers may change a secret role's viewer groups.")
+        super().perform_update(serializer)
+
 
 #
 # Secrets
@@ -262,6 +276,23 @@ class SecretViewSet(NetBoxModelViewSet):
 
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
+
+    def _check_role_access(self, role: Optional[SecretRole]) -> None:
+        if role is not None and not role.user_can_view_secrets(self.request.user):
+            raise PermissionDenied("You do not have access to manage secrets with this role.")
+
+    def perform_create(self, serializer):
+        self._check_role_access(serializer.validated_data.get('role'))
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        self._check_role_access(serializer.instance.role)
+        self._check_role_access(serializer.validated_data.get('role'))
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        self._check_role_access(instance.role)
+        super().perform_destroy(instance)
 
 
 #

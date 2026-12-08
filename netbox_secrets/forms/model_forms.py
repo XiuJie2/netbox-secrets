@@ -109,6 +109,13 @@ class SecretRoleForm(NestedGroupModelForm):
             'tags',
         ]
 
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Only superusers may change which groups can view a role's secrets.
+        if user is not None and not user.is_superuser:
+            self.fields['groups'].disabled = True
+
 
 class SecretForm(PrimaryModelForm):
     plaintext = forms.CharField(

@@ -110,9 +110,28 @@ class SecretRoleView(GetRelatedModelsMixin, generic.ObjectView):
         }
 
 
+class FormUserInjectionMixin:
+    """
+    Wrap `self.form` so it is always constructed with `user=request.user`,
+    letting the form itself decide what a non-superuser may edit (see
+    `SecretRoleForm`/`SecretRoleBulkEditForm` and their handling of the
+    superuser-only `groups` / `add_groups` / `remove_groups` fields).
+    """
+
+    def dispatch(self, request, *args, **kwargs):
+        base_form_class = self.form
+
+        def form_with_user(*form_args, **form_kwargs):
+            form_kwargs.setdefault('user', request.user)
+            return base_form_class(*form_args, **form_kwargs)
+
+        self.form = form_with_user
+        return super().dispatch(request, *args, **kwargs)
+
+
 @register_model_view(SecretRole, 'add', detail=False)
 @register_model_view(SecretRole, 'edit')
-class SecretRoleEditView(generic.ObjectEditView):
+class SecretRoleEditView(FormUserInjectionMixin, generic.ObjectEditView):
     queryset = SecretRole.objects.all()
     form = forms.SecretRoleForm
 
@@ -129,7 +148,7 @@ class SecretRoleBulkImportView(generic.BulkImportView):
 
 
 @register_model_view(SecretRole, 'bulk_edit', path='edit', detail=False)
-class SecretRoleBulkEditView(generic.BulkEditView):
+class SecretRoleBulkEditView(FormUserInjectionMixin, generic.BulkEditView):
     queryset = SecretRole.objects.add_related_count(
         SecretRole.objects.all(), Secret, 'role', 'secret_count', cumulative=True
     )
@@ -139,6 +158,10 @@ class SecretRoleBulkEditView(generic.BulkEditView):
 
     def post_save_operations(self, form, obj):
         super().post_save_operations(form, obj)
+
+        # Only superusers may change which groups can view a role's secrets.
+        if not self.request.user.is_superuser:
+            return
 
         if form.cleaned_data.get('add_groups', None):
             obj.groups.add(*form.cleaned_data['add_groups'])
@@ -229,6 +252,12 @@ class SecretEditView(generic.ObjectEditView):
     form = forms.SecretForm
     template_name = 'netbox_secrets/secret_edit.html'
 
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        if obj.pk and not obj.role.user_can_view_secrets(self.request.user):
+            raise PermissionDenied("You do not have access to manage secrets with this role.")
+        return obj
+
     def alter_object(self, instance, request, url_args, url_kwargs):
         if not instance.pk:
             # Assign the assigned_object based on the URL parameters
@@ -261,6 +290,11 @@ class SecretEditView(generic.ObjectEditView):
 
         if form.is_valid():
             logger.debug("Form validation was successful")
+
+            role = form.cleaned_data.get('role')
+            if role is not None and not role.user_can_view_secrets(request.user):
+                form.add_error('role', "You do not have access to manage secrets with this role.")
+
             try:
                 with transaction.atomic():
                     object_created = form.instance.pk is None
@@ -346,6 +380,12 @@ class SecretEditView(generic.ObjectEditView):
 class SecretDeleteView(generic.ObjectDeleteView):
     queryset = Secret.objects.all()
 
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        if not obj.role.user_can_view_secrets(self.request.user):
+            raise PermissionDenied("You do not have access to manage secrets with this role.")
+        return obj
+
 
 @register_model_view(Secret, 'bulk_edit', path='edit', detail=False)
 class SecretBulkEditView(generic.BulkEditView):
@@ -354,17 +394,26 @@ class SecretBulkEditView(generic.BulkEditView):
     table = tables.SecretTable
     form = forms.SecretBulkEditForm
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).restrict_by_viewer_group(request.user)
+
 
 @register_model_view(Secret, 'bulk_rename', path='rename', detail=False)
 class SecretBulkRenameView(generic.BulkRenameView):
     queryset = Secret.objects.all()
     filterset = filtersets.SecretFilterSet
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).restrict_by_viewer_group(request.user)
+
 
 @register_model_view(Secret, 'bulk_delete', path='delete', detail=False)
 class SecretBulkDeleteView(generic.BulkDeleteView):
     queryset = Secret.objects.all()
     filterset = filtersets.SecretFilterSet
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).restrict_by_viewer_group(request.user)
 
 
 #

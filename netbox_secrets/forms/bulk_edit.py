@@ -31,6 +31,14 @@ class SecretRoleBulkEditForm(NestedGroupModelBulkEditForm):
     )
     nullable_fields = ('parent', 'description', 'comments')
 
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Only superusers may change which groups can view a role's secrets.
+        if user is not None and not user.is_superuser:
+            self.fields['add_groups'].disabled = True
+            self.fields['remove_groups'].disabled = True
+
 
 class SecretBulkEditForm(PrimaryModelBulkEditForm):
     role = DynamicModelChoiceField(label=_('Group'), queryset=SecretRole.objects.all(), required=False)
