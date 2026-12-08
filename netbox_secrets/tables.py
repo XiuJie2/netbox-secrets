@@ -34,6 +34,10 @@ class SecretRoleTable(NestedGroupModelTable):
         url_params={'role_id': 'pk'},
         verbose_name=_('Secrets'),
     )
+    groups = columns.ManyToManyColumn(
+        linkify_item=('users:group', {'pk': tables.A('pk')}),
+        verbose_name=_('Viewer Groups'),
+    )
     tags = columns.TagColumn(url_name='plugins:netbox_secrets:secretrole_list')
 
     class Meta(NestedGroupModelTable.Meta):
@@ -45,6 +49,7 @@ class SecretRoleTable(NestedGroupModelTable):
             'parent',
             'secret_count',
             'description',
+            'groups',
             'comments',
             'slug',
             'tags',
@@ -52,7 +57,7 @@ class SecretRoleTable(NestedGroupModelTable):
             'last_updated',
             'actions',
         )
-        default_columns = ('pk', 'name', 'secret_count', 'description')
+        default_columns = ('pk', 'name', 'secret_count', 'groups', 'description')
 
 
 class SecretTable(PrimaryModelTable, ContactsColumnMixin):

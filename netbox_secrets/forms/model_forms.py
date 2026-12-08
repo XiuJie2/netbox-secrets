@@ -5,7 +5,8 @@ from django.forms import ValidationError
 from django.utils.translation import gettext_lazy as _
 
 from netbox.forms import NestedGroupModelForm, PrimaryModelForm
-from utilities.forms.fields import DynamicModelChoiceField
+from users.models import Group
+from utilities.forms.fields import DynamicModelChoiceField, DynamicModelMultipleChoiceField
 from utilities.forms.rendering import FieldSet
 from ..constants import *
 from ..models import Secret, SecretRole, UserKey
@@ -83,8 +84,17 @@ def validate_rsa_key(key, is_secret=True, min_key_size=MIN_KEY_SIZE):
 
 class SecretRoleForm(NestedGroupModelForm):
     parent = DynamicModelChoiceField(label=_('Parent'), queryset=SecretRole.objects.all(), required=False)
+    groups = DynamicModelMultipleChoiceField(
+        label=_('Viewer Groups'),
+        queryset=Group.objects.all(),
+        required=False,
+        help_text=_(
+            "Only members of these groups may view (decrypt) secrets with this role. "
+            "Leave empty to allow any user with secret-view permission."
+        ),
+    )
 
-    fieldsets = (FieldSet('parent', 'name', 'slug', 'description', 'tags', name=_('Secret Role')),)
+    fieldsets = (FieldSet('parent', 'name', 'slug', 'description', 'groups', 'tags', name=_('Secret Role')),)
 
     class Meta:
         model = SecretRole
@@ -93,6 +103,7 @@ class SecretRoleForm(NestedGroupModelForm):
             'name',
             'slug',
             'description',
+            'groups',
             'owner',
             'comments',
             'tags',

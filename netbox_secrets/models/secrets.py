@@ -47,6 +47,16 @@ class SecretRole(NestedLtreeGroupModel):
 
     name = models.CharField(verbose_name=_('name'), max_length=100, unique=True, db_collation="natural_sort")
     slug = models.SlugField(verbose_name=_('slug'), max_length=100, unique=True)
+    groups = models.ManyToManyField(
+        to='users.Group',
+        related_name='viewer_secret_roles',
+        blank=True,
+        verbose_name=_('Viewer Groups'),
+        help_text=_(
+            "Only members of these groups may view (decrypt) secrets with this role. "
+            "Leave empty to allow any user with secret-view permission."
+        ),
+    )
 
     class Meta:
         ordering = [
@@ -61,6 +71,24 @@ class SecretRole(NestedLtreeGroupModel):
 
     def __str__(self):
         return self.name
+
+    def user_can_view_secrets(self, user) -> bool:
+        """
+        Determine whether the given user is allowed to view (decrypt) secrets
+        assigned to this role.
+
+        Superusers are always allowed. If no viewer groups are configured for
+        this role, any authenticated user is allowed (unrestricted, matching
+        prior behavior). Otherwise, the user must belong to at least one of
+        the configured groups.
+        """
+        if not getattr(user, 'is_authenticated', False):
+            return False
+        if user.is_superuser:
+            return True
+        if not self.groups.exists():
+            return True
+        return self.groups.filter(user=user).exists()
 
 
 class Secret(PrimaryModel, ContactsMixin):
@@ -158,6 +186,10 @@ class Secret(PrimaryModel, ContactsMixin):
 
     def __str__(self):
         return self.name or f'Secret #{self.pk}'
+
+    def user_can_view(self, user) -> bool:
+        """Whether the given user may view (decrypt) this secret's plaintext value."""
+        return self.role.user_can_view_secrets(user)
 
     @transaction.atomic
     def save(self, *args, **kwargs):
