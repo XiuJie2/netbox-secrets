@@ -214,12 +214,14 @@ class SecretViewSet(NetBoxModelViewSet):
 
     def _decrypt_secret(self, secret: Secret) -> None:
         """
-        Decrypt a secret if master key is available.
+        Decrypt a secret if a master key is available and the requesting user
+        is permitted to view secrets of this role (see
+        ``SecretRole.user_can_view_secrets``).
 
         Args:
             secret: Secret instance to decrypt
         """
-        if self.master_key is not None:
+        if self.master_key is not None and secret.role.user_can_view_secrets(self.request.user):
             try:
                 secret.decrypt(self.master_key)
             except Exception:

@@ -4,7 +4,8 @@ from netbox.forms import (
     NestedGroupModelBulkEditForm,
     PrimaryModelBulkEditForm,
 )
-from utilities.forms.fields import DynamicModelChoiceField
+from users.models import Group
+from utilities.forms.fields import DynamicModelChoiceField, DynamicModelMultipleChoiceField
 from utilities.forms.rendering import FieldSet
 from ..models import Secret, SecretRole
 
@@ -16,8 +17,18 @@ __all__ = [
 
 class SecretRoleBulkEditForm(NestedGroupModelBulkEditForm):
     parent = DynamicModelChoiceField(label=_('Parent'), queryset=SecretRole.objects.all(), required=False)
+    add_groups = DynamicModelMultipleChoiceField(
+        label=_('Add viewer groups'), queryset=Group.objects.all(), required=False
+    )
+    remove_groups = DynamicModelMultipleChoiceField(
+        label=_('Remove viewer groups'), queryset=Group.objects.all(), required=False
+    )
 
     model = SecretRole
+    fieldsets = (
+        FieldSet('parent', 'description', name=_('Secret Role')),
+        FieldSet('add_groups', 'remove_groups', name=_('Viewer Groups')),
+    )
     nullable_fields = ('parent', 'description', 'comments')
 
 

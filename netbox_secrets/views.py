@@ -15,10 +15,11 @@ from django.views.generic.base import View
 from core.signals import clear_events
 from extras.ui.panels import CustomFieldsPanel, TagsPanel
 from netbox.object_actions import AddObject, BulkDelete, BulkEdit, BulkExport
-from netbox.ui import actions, layout
+from netbox.ui import actions, attrs, layout
 from netbox.ui.panels import (
     CommentsPanel,
     NestedGroupObjectPanel,
+    ObjectAttributesPanel,
     ObjectsTablePanel,
     RelatedObjectsPanel,
 )
@@ -37,6 +38,10 @@ from .models import Secret, SecretRole, UserKey
 #
 
 
+class SecretRoleViewerGroupsPanel(ObjectAttributesPanel):
+    groups = attrs.RelatedObjectListAttr('groups', linkify=True, label=_('Viewer Groups'))
+
+
 @register_model_view(SecretRole, 'list', path='', detail=False)
 class SecretRoleListView(generic.ObjectListView):
     queryset = SecretRole.objects.add_related_count(
@@ -51,7 +56,7 @@ class SecretRoleListView(generic.ObjectListView):
 class SecretRoleView(GetRelatedModelsMixin, generic.ObjectView):
     queryset = SecretRole.objects.all()
     layout = layout.SimpleLayout(
-        left_panels=[NestedGroupObjectPanel(), TagsPanel(), CommentsPanel()],
+        left_panels=[NestedGroupObjectPanel(), SecretRoleViewerGroupsPanel(), TagsPanel(), CommentsPanel()],
         right_panels=[RelatedObjectsPanel(), CustomFieldsPanel()],
         bottom_panels=[
             ObjectsTablePanel(
@@ -104,6 +109,14 @@ class SecretRoleBulkEditView(generic.BulkEditView):
     filterset = filtersets.SecretRoleFilterSet
     table = tables.SecretRoleTable
     form = forms.SecretRoleBulkEditForm
+
+    def post_save_operations(self, form, obj):
+        super().post_save_operations(form, obj)
+
+        if form.cleaned_data.get('add_groups', None):
+            obj.groups.add(*form.cleaned_data['add_groups'])
+        if form.cleaned_data.get('remove_groups', None):
+            obj.groups.remove(*form.cleaned_data['remove_groups'])
 
 
 @register_model_view(SecretRole, 'bulk_rename', path='rename', detail=False)

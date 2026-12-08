@@ -36,6 +36,7 @@ class SecretRoleSerializer(NestedGroupModelSerializer):
             'created',
             'last_updated',
             'secret_count',
+            'groups',
             'owner',
             'comments',
             '_depth',
