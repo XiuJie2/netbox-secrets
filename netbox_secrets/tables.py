@@ -66,6 +66,8 @@ class SecretTable(PrimaryModelTable, ContactsColumnMixin):
     assigned_object_type = columns.ContentTypeColumn(verbose_name=_('Object Type'))
     assigned_object = tables.Column(linkify=True, orderable=False, verbose_name=_('Object'))
     tags = columns.TagColumn(url_name='plugins:netbox_secrets:secret_list')
+    secret_updated = columns.DateTimeColumn(verbose_name=_('Secret Updated'))
+    secret_updated_by = tables.Column(verbose_name=_('Secret Updated By'))
 
     class Meta(NetBoxTable.Meta):
         model = Secret
@@ -82,6 +84,8 @@ class SecretTable(PrimaryModelTable, ContactsColumnMixin):
             'tags',
             'created',
             'last_updated',
+            'secret_updated',
+            'secret_updated_by',
             'actions',
         )
         default_columns = ('pk', 'name', 'role', 'assigned_object_type', 'assigned_object', 'description')

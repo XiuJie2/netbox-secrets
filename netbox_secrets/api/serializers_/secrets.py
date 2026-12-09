@@ -7,6 +7,7 @@ from netbox.api.gfk_fields import GFKSerializerField
 from netbox.api.serializers import NestedGroupModelSerializer, PrimaryModelSerializer
 from netbox_secrets.constants import SECRET_ASSIGNABLE_MODELS
 from netbox_secrets.models import *
+from users.api.serializers_.users import UserSerializer
 from utilities.api import get_serializer_for_model
 from .nested import NestedSecretRoleSerializer
 
@@ -51,6 +52,7 @@ class SecretSerializer(PrimaryModelSerializer):
     plaintext = serializers.CharField(
         required=False, trim_whitespace=False, help_text="Plaintext secret value (encrypted at rest)"
     )
+    secret_updated_by = UserSerializer(nested=True, read_only=True)
 
     class Meta:
         model = Secret
@@ -70,7 +72,10 @@ class SecretSerializer(PrimaryModelSerializer):
             'custom_fields',
             'created',
             'last_updated',
+            'secret_updated',
+            'secret_updated_by',
         ]
+        read_only_fields = ['secret_updated']
         validators = []
         brief_fields = ('id', 'display', 'name', 'url')
 

@@ -10,11 +10,14 @@ import secrets as secrets_module
 from typing import Optional
 
 from Crypto.Cipher import AES
+from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.postgres.indexes import GistIndex
 from django.db import models, transaction
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from netbox.context import current_request
 from netbox.models import NestedLtreeGroupModel, PrimaryModel
 from netbox.models.features import ContactsMixin
 from ..hashers import check_secret_hash, make_secret_hash
@@ -159,6 +162,26 @@ class Secret(PrimaryModel, ContactsMixin):
         max_length=128, editable=False, help_text=_("SHA-256 hash for validating decrypted plaintext")
     )
 
+    # Who last changed the credential itself (name or secret value); edits to
+    # description, tags, etc. only touch last_updated.
+    secret_updated = models.DateTimeField(
+        verbose_name=_('secret updated'),
+        null=True,
+        blank=True,
+        editable=False,
+        help_text=_("When the name or secret value was last changed"),
+    )
+    secret_updated_by = models.ForeignKey(
+        to=settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name=_('secret updated by'),
+        help_text=_("User who last changed the name or secret value"),
+    )
+
     # Transient attribute for decrypted plaintext (not persisted to database)
     plaintext: Optional[str] = None
 
@@ -200,7 +223,26 @@ class Secret(PrimaryModel, ContactsMixin):
         if self.assigned_object:
             self._object_repr = str(self.assigned_object)[:200]
 
+        if self._credential_changed():
+            self.secret_updated = timezone.now()
+            request = current_request.get()
+            user = getattr(request, 'user', None)
+            self.secret_updated_by = user if getattr(user, 'is_authenticated', False) else None
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = {*update_fields, 'secret_updated', 'secret_updated_by'}
+
         return super().save(*args, **kwargs)
+
+    def _credential_changed(self) -> bool:
+        """Whether this save creates the secret or changes its name or value."""
+        if self.pk is None:
+            return True
+        old = Secret.objects.filter(pk=self.pk).values_list('name', 'ciphertext').first()
+        if old is None:
+            return True
+        old_name, old_ciphertext = old
+        return old_name != self.name or bytes(old_ciphertext or b'') != bytes(self.ciphertext or b'')
 
     def _pad(self, plaintext: str) -> bytes:
         """

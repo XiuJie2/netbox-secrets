@@ -9,6 +9,8 @@ class SecretPanel(panels.ObjectAttributesPanel):
     role = attrs.RelatedObjectAttr('role', linkify=True)
     name = attrs.TextAttr('name')
     description = attrs.TextAttr('description')
+    secret_updated = attrs.DateTimeAttr('secret_updated', label=_('Secret updated'))
+    secret_updated_by = attrs.RelatedObjectAttr('secret_updated_by', label=_('Secret updated by'))
 
 
 class SecretDataViewPanel(panels.ObjectPanel):
